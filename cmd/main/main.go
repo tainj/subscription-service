@@ -3,16 +3,20 @@ package main
 import (
 	"fmt"
 	"log"
+	"log/slog"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tainj/subscription-service/internal/config"
 	"github.com/tainj/subscription-service/internal/db"
-	"github.com/tainj/subscription-service/internal/handler"
+	"github.com/tainj/subscription-service/internal/http/handler"
 	"github.com/tainj/subscription-service/internal/repository"
 	"github.com/tainj/subscription-service/internal/service"
 )
 
 func main() {
+	// Logger setup
+	mainLogger := slog.New(slog.NewJSONHandler(log.Writer(), &slog.HandlerOptions{Level: slog.LevelInfo}))
+
 	// Load configuration
 	cfg := config.Load()
 
@@ -30,13 +34,13 @@ func main() {
 	}
 
 	// Initialize repository
-	repo := repository.NewSubscriptionsRepository(database)
+	repo := repository.NewSubscriptionsRepository(database, mainLogger)
 
 	// Initialize service
-	svc := service.NewService(repo)
+	svc := service.NewService(repo, mainLogger)
 
 	// Initialize handler and routes
-	h := handler.New(svc)
+	h := handler.New(svc, mainLogger)
 
 	// Create Gin router
 	router := gin.Default()

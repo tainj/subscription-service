@@ -1,17 +1,27 @@
 package handler
 
 import (
+	"context"
+	"log/slog"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
-	"github.com/tainj/subscription-service/internal/service"
+	"github.com/tainj/subscription-service/internal/http/dto"
 )
 
-type Handler struct {
-	service *service.Service
+type SubscriptionService interface {
+	CreateSubscription(ctx context.Context, req *dto.CreateSubscriptionRequest) (*dto.CreateSubscriptionResponse, error)
 }
 
-func New(svc *service.Service) *Handler {
+type Handler struct {
+	svc SubscriptionService
+	logger *slog.Logger
+}
+
+func New(svc SubscriptionService, logger *slog.Logger) *Handler {
 	return &Handler{
-		service: svc,
+		svc: svc,
+		logger:  logger.With(slog.String("layer", "transport")),
 	}
 }
 
@@ -32,7 +42,21 @@ func (h *Handler) RegisterRoutes(router *gin.Engine) {
 
 // Placeholder methods for subscription handlers
 func (h *Handler) CreateSubscription(c *gin.Context) {
-	// TODO: Implement
+	var req dto.CreateSubscriptionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Error: &dto.APIError{Code: "invalid_request", Message: err.Error()}})
+		return
+	}
+
+	ctx := c.Request.Context()
+	userResp, err := h.svc.CreateSubscription(ctx, &req)
+	if err != nil {
+		h.logger.Warn("create subscription failed", "error", err.Error())
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Error: &dto.APIError{Code: "create_subscription_failed", Message: err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusCreated, dto.APIResponse{Data: userResp})
 }
 
 func (h *Handler) ListSubscriptions(c *gin.Context) {
