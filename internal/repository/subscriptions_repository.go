@@ -2,10 +2,13 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/tainj/subscription-service/internal/db"
 	"github.com/tainj/subscription-service/internal/domain"
+	"github.com/tainj/subscription-service/internal/service"
 )
 
 type SubscriptionsRepository struct {
@@ -29,4 +32,70 @@ func (r *SubscriptionsRepository) CreateSubscription(ctx context.Context, subscr
 		return "", err
 	}
 	return subscriptionID, nil
+}
+
+func (r *SubscriptionsRepository) ListSubscriptions(ctx context.Context, filter *service.ListSubscriptionsFilter) ([]*domain.Subscription, int, error) {
+	var args []interface{}
+	argIndex := 1
+
+	query := `SELECT id, service_name, price, user_id, start_date, end_date, created_at, updated_at FROM subscriptions WHERE 1=1`
+
+	if filter.UserID != "" {
+		query += ` AND user_id = $` + fmt.Sprint(argIndex)
+		args = append(args, filter.UserID)
+		argIndex++
+	}
+	if filter.ServiceName != "" {
+		query += ` AND service_name ILIKE $` + fmt.Sprint(argIndex)
+		args = append(args, "%"+filter.ServiceName+"%")
+		argIndex++
+	}
+	if filter.StartFrom != "" {
+		query += ` AND start_date >= $` + fmt.Sprint(argIndex)
+		args = append(args, filter.StartFrom)
+		argIndex++
+	}
+	if filter.StartTo != "" {
+		query += ` AND start_date <= $` + fmt.Sprint(argIndex)
+		args = append(args, filter.StartTo)
+		argIndex++
+	}
+
+	// Count total before limit/offset
+	countQuery := strings.ReplaceAll(query, "SELECT id, service_name, price, user_id, start_date, end_date, created_at, updated_at", "SELECT COUNT(*)")
+	var total int
+	err := r.db.Db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
+	if err != nil {
+		r.logger.Error("failed to count subscriptions", "error", err)
+		return nil, 0, err
+	}
+
+	// Add pagination
+	query += ` ORDER BY created_at DESC LIMIT $` + fmt.Sprint(argIndex) + ` OFFSET $` + fmt.Sprint(argIndex+1)
+	args = append(args, filter.Limit, filter.Offset)
+
+	rows, err := r.db.Db.QueryContext(ctx, query, args...)
+	if err != nil {
+		r.logger.Error("failed to query subscriptions", "error", err)
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var subscriptions []*domain.Subscription
+	for rows.Next() {
+		var sub domain.Subscription
+		err := rows.Scan(&sub.ID, &sub.ServiceName, &sub.Price, &sub.UserID, &sub.StartDate, &sub.EndDate, &sub.CreatedAt, &sub.UpdatedAt)
+		if err != nil {
+			r.logger.Error("failed to scan subscription", "error", err)
+			return nil, 0, err
+		}
+		subscriptions = append(subscriptions, &sub)
+	}
+
+	if err = rows.Err(); err != nil {
+		r.logger.Error("error iterating subscriptions", "error", err)
+		return nil, 0, err
+	}
+
+	return subscriptions, total, nil
 }

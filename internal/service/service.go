@@ -10,18 +10,27 @@ import (
 )
 
 type SubscriptionRepository interface {
-	// Здесь можно добавить методы для взаимодействия с репозиторием, например:
 	CreateSubscription(ctx context.Context, subscription *domain.Subscription) (string, error)
+	ListSubscriptions(ctx context.Context, filter *ListSubscriptionsFilter) ([]*domain.Subscription, int, error)
+}
+
+type ListSubscriptionsFilter struct {
+	UserID      string
+	ServiceName string
+	StartFrom   string
+	StartTo     string
+	Limit       int
+	Offset      int
 }
 
 type Service struct {
-	repo SubscriptionRepository
+	repo   SubscriptionRepository
 	logger *slog.Logger
 }
 
 func NewService(repo SubscriptionRepository, logger *slog.Logger) *Service {
 	return &Service{
-		repo: repo, 
+		repo:   repo,
 		logger: logger.With(slog.String("layer", "service")),
 	}
 }
@@ -61,4 +70,56 @@ func (s *Service) CreateSubscription(ctx context.Context, req *dto.CreateSubscri
 	}
 
 	return resp, nil
+}
+
+func (s *Service) ListSubscriptions(ctx context.Context, req *dto.ListSubscriptionsRequest) (*dto.ListSubscriptionsResponse, error) {
+	if req == nil {
+		return nil, errors.New("empty request")
+	}
+
+	if req.Limit <= 0 {
+		req.Limit = 20
+	}
+	if req.Limit > 100 {
+		req.Limit = 100
+	}
+	if req.Offset < 0 {
+		req.Offset = 0
+	}
+
+	s.logger.Info("listing subscriptions", "user_id", req.UserID, "service_name", req.ServiceName, "limit", req.Limit, "offset", req.Offset)
+
+	filter := &ListSubscriptionsFilter{
+		UserID:      req.UserID,
+		ServiceName: req.ServiceName,
+		StartFrom:   req.StartFrom,
+		StartTo:     req.StartTo,
+		Limit:       req.Limit,
+		Offset:      req.Offset,
+	}
+
+	subscriptions, total, err := s.repo.ListSubscriptions(ctx, filter)
+	if err != nil {
+		s.logger.Error("failed to list subscriptions", "error", err)
+		return nil, errors.New("failed to list subscriptions")
+	}
+
+	items := make([]dto.GetSubscriptionResponse, len(subscriptions))
+	for i, sub := range subscriptions {
+		items[i] = dto.GetSubscriptionResponse{
+			ID:          sub.ID,
+			ServiceName: sub.ServiceName,
+			Price:       sub.Price,
+			UserID:      sub.UserID,
+			StartDate:   sub.StartDate,
+			EndDate:     sub.EndDate,
+		}
+	}
+
+	return &dto.ListSubscriptionsResponse{
+		Items:  items,
+		Total:  total,
+		Limit:  req.Limit,
+		Offset: req.Offset,
+	}, nil
 }

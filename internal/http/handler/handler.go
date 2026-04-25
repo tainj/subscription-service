@@ -11,6 +11,7 @@ import (
 
 type SubscriptionService interface {
 	CreateSubscription(ctx context.Context, req *dto.CreateSubscriptionRequest) (*dto.CreateSubscriptionResponse, error)
+	ListSubscriptions(ctx context.Context, req *dto.ListSubscriptionsRequest) (*dto.ListSubscriptionsResponse, error)
 }
 
 type Handler struct {
@@ -60,7 +61,21 @@ func (h *Handler) CreateSubscription(c *gin.Context) {
 }
 
 func (h *Handler) ListSubscriptions(c *gin.Context) {
-	// TODO: Implement
+	var req dto.ListSubscriptionsRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Error: &dto.APIError{Code: "invalid_request", Message: err.Error()}})
+		return
+	}
+
+	ctx := c.Request.Context()
+	subscriptions, err := h.svc.ListSubscriptions(ctx, &req)
+	if err != nil {
+		h.logger.Warn("list subscriptions failed", "error", err.Error())
+		c.JSON(http.StatusInternalServerError, dto.APIResponse{Error: &dto.APIError{Code: "list_subscriptions_failed", Message: err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.APIResponse{Data: subscriptions})
 }
 
 func (h *Handler) GetSubscription(c *gin.Context) {

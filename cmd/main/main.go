@@ -27,6 +27,7 @@ func main() {
 		Host:     cfg.Database.Host,
 		Port:     cfg.Database.Port,
 		DbName:   cfg.Database.DB,
+		SSLMode:  cfg.Database.SSLMode,
 		Dsn:      cfg.Database.DSN,
 	})
 	if err != nil {
