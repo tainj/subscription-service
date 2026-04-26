@@ -4,8 +4,8 @@ type CreateSubscriptionRequest struct {
 	ServiceName string  `json:"service_name" binding:"required"`
 	Price       int     `json:"price" binding:"required,gt=0"`
 	UserID      string  `json:"user_id" binding:"required"`
-	StartDate   string  `json:"start_date" binding:"required,datetime=2006-01-02"`
-	EndDate     *string `json:"end_date,omitempty" binding:"omitempty,datetime=2006-01-02"`
+	StartDate   string  `json:"start_date" binding:"required"`
+	EndDate     *string `json:"end_date,omitempty"`
 }
 
 type CreateSubscriptionResponse struct {
@@ -24,8 +24,8 @@ type GetSubscriptionRequest struct {
 type UpdateSubscriptionRequest struct {
 	ServiceName *string `json:"service_name,omitempty"`
 	Price       *int    `json:"price,omitempty" binding:"omitempty,gt=0"`
-	StartDate   *string `json:"start_date,omitempty" binding:"omitempty,datetime=2006-01-02"`
-	EndDate     *string `json:"end_date,omitempty" binding:"omitempty,datetime=2006-01-02"`
+	StartDate   *string `json:"start_date,omitempty"`
+	EndDate     *string `json:"end_date,omitempty"`
 }
 
 type UpdateSubscriptionResponse struct {
@@ -57,8 +57,8 @@ type GetSubscriptionResponse struct {
 type ListSubscriptionsRequest struct {
 	UserID      string `form:"user_id" binding:"omitempty,uuid"`
 	ServiceName string `form:"service_name"`
-	StartFrom   string `form:"start_from" binding:"omitempty,datetime=2006-01-02"`
-	StartTo     string `form:"start_to" binding:"omitempty,datetime=2006-01-02"`
+	StartFrom   string `form:"start_from"`
+	StartTo     string `form:"start_to"`
 	Limit       int    `form:"limit" binding:"omitempty,min=1,max=100"`
 	Offset      int    `form:"offset" binding:"omitempty,min=0"`
 }
@@ -73,8 +73,8 @@ type ListSubscriptionsResponse struct {
 type GetSubscriptionSummaryRequest struct {
 	UserID      string `form:"user_id" binding:"omitempty,uuid"`
 	ServiceName string `form:"service_name"`
-	From        string `form:"from" binding:"required,datetime=2006-01-02"`
-	To          string `form:"to" binding:"required,datetime=2006-01-02"`
+	From        string `form:"from" binding:"required"`
+	To          string `form:"to" binding:"required"`
 }
 
 type GetSubscriptionSummaryResponse struct {
