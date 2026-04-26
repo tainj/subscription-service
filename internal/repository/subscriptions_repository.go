@@ -127,3 +127,35 @@ func (r *SubscriptionsRepository) GetSubscriptionsSummary(ctx context.Context, f
 
 	return &domain.SubscriptionsSummary{Total: total}, nil
 }
+
+func (r *SubscriptionsRepository) GetSubscription(ctx context.Context, id string) (*domain.Subscription, error) {
+	query := `SELECT id, service_name, price, user_id, start_date, end_date, created_at, updated_at FROM subscriptions WHERE id = $1`
+	var sub domain.Subscription
+	err := r.db.Db.QueryRowContext(ctx, query, id).Scan(&sub.ID, &sub.ServiceName, &sub.Price, &sub.UserID, &sub.StartDate, &sub.EndDate, &sub.CreatedAt, &sub.UpdatedAt)
+	if err != nil {
+		r.logger.Error("failed to get subscription by id", "error", err)
+		return nil, err
+	}
+	return &sub, nil
+}
+
+func (r *SubscriptionsRepository) UpdateSubscription(ctx context.Context, subscription *domain.Subscription) (*domain.Subscription, error) {
+	query := `UPDATE subscriptions SET service_name = $1, price = $2, start_date = $3, end_date = $4, updated_at = NOW() WHERE id = $5 RETURNING id, service_name, price, user_id, start_date, end_date, created_at, updated_at`
+	var updatedSubscription domain.Subscription
+	err := r.db.Db.QueryRowContext(ctx, query, subscription.ServiceName, subscription.Price, subscription.StartDate, subscription.EndDate, subscription.ID).Scan(&updatedSubscription.ID, &updatedSubscription.ServiceName, &updatedSubscription.Price, &updatedSubscription.UserID, &updatedSubscription.StartDate, &updatedSubscription.EndDate, &updatedSubscription.CreatedAt, &updatedSubscription.UpdatedAt)
+	if err != nil {
+		r.logger.Error("failed to update subscription", "error", err)
+		return nil, err
+	}
+	return &updatedSubscription, nil
+}
+
+func (r *SubscriptionsRepository) DeleteSubscription(ctx context.Context, id string) error {
+	query := `DELETE FROM subscriptions WHERE id = $1`
+	_, err := r.db.Db.ExecContext(ctx, query, id)
+	if err != nil {
+		r.logger.Error("failed to delete subscription", "error", err)
+		return err
+	}
+	return nil
+}

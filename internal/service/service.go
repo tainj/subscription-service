@@ -13,6 +13,9 @@ type SubscriptionRepository interface {
 	CreateSubscription(ctx context.Context, subscription *domain.Subscription) (string, error)
 	ListSubscriptions(ctx context.Context, filter *domain.ListSubscriptionsFilter) ([]*domain.Subscription, int, error)
 	GetSubscriptionsSummary(ctx context.Context, filter *domain.SubscriptionsSummaryFilter) (*domain.SubscriptionsSummary, error)
+	GetSubscription(ctx context.Context, id string) (*domain.Subscription, error)
+	UpdateSubscription(ctx context.Context, subscription *domain.Subscription) (*domain.Subscription, error)
+	DeleteSubscription(ctx context.Context, id string) error
 }
 
 type Service struct {
@@ -141,5 +144,100 @@ func (s *Service) GetSubscriptionsSummary(ctx context.Context, req *dto.GetSubsc
 		Currency: "RUB",
 		From:     req.From,
 		To:       req.To,
+	}, nil
+}
+
+func (s *Service) GetSubscription(ctx context.Context, req *dto.GetSubscriptionRequest) (*dto.GetSubscriptionResponse, error) {
+	if req == nil {
+		return nil, errors.New("empty request")
+	}
+
+	s.logger.Info("getting subscription", "id", req.ID)
+
+	id := req.ID
+
+	subscription, err := s.repo.GetSubscription(ctx, id)
+	if err != nil {
+		s.logger.Error("failed to get subscription", "error", err)
+		return nil, errors.New("failed to get subscription")
+	}
+
+	if subscription == nil {
+		return nil, errors.New("subscription not found")
+	}
+
+	return &dto.GetSubscriptionResponse{
+		ID:          subscription.ID,
+		ServiceName: subscription.ServiceName,
+		Price:       subscription.Price,
+		UserID:      subscription.UserID,
+		StartDate:   subscription.StartDate,
+		EndDate:     subscription.EndDate,
+	}, nil
+}
+
+func (s *Service) UpdateSubscription(ctx context.Context, req *dto.UpdateSubscriptionRequest, id string) (*dto.UpdateSubscriptionResponse, error) {
+	if req == nil {
+		return nil, errors.New("empty request")
+	}
+
+	s.logger.Info("updating subscription", "id", id)
+
+	subscription, err := s.repo.GetSubscription(ctx, id)
+	if err != nil {
+		s.logger.Error("failed to get subscription for update", "error", err)
+		return nil, errors.New("failed to get subscription for update")
+	}
+
+	if subscription == nil {
+		return nil, errors.New("subscription not found")
+	}
+
+	if req.ServiceName != nil {
+		subscription.ServiceName = *req.ServiceName
+	}
+	if req.Price != nil {
+		subscription.Price = *req.Price
+	}
+	if req.StartDate != nil {
+		subscription.StartDate = *req.StartDate
+	}
+	if req.EndDate != nil {
+		subscription.EndDate = req.EndDate
+	}
+
+	subscription, err = s.repo.UpdateSubscription(ctx, subscription)
+	
+	if err != nil {
+		s.logger.Error("failed to update subscription", "error", err)
+		return nil, errors.New("failed to update subscription")
+	}
+
+	return &dto.UpdateSubscriptionResponse{
+		ID:          subscription.ID,
+		ServiceName: subscription.ServiceName,
+		Price:       subscription.Price,
+		StartDate:   subscription.StartDate,
+		EndDate:     subscription.EndDate,
+	}, nil
+}
+
+func (s *Service) DeleteSubscription(ctx context.Context, req *dto.DeleteSubscriptionRequest) (*dto.DeleteSubscriptionResponse, error) {
+	if req == nil {
+		return nil, errors.New("empty request")
+	}
+
+	var id string = req.ID
+
+	s.logger.Info("deleting subscription", "id", id)
+
+	err := s.repo.DeleteSubscription(ctx, id)
+	if err != nil {
+		s.logger.Error("failed to delete subscription", "error", err)
+		return nil, errors.New("failed to delete subscription")
+	}
+
+	return &dto.DeleteSubscriptionResponse{
+		ID: id,
 	}, nil
 }

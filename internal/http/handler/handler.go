@@ -13,6 +13,9 @@ type SubscriptionService interface {
 	CreateSubscription(ctx context.Context, req *dto.CreateSubscriptionRequest) (*dto.CreateSubscriptionResponse, error)
 	ListSubscriptions(ctx context.Context, req *dto.ListSubscriptionsRequest) (*dto.ListSubscriptionsResponse, error)
 	GetSubscriptionsSummary(ctx context.Context, req *dto.GetSubscriptionSummaryRequest) (*dto.GetSubscriptionSummaryResponse, error)
+	GetSubscription(ctx context.Context, req *dto.GetSubscriptionRequest) (*dto.GetSubscriptionResponse, error)
+	UpdateSubscription(ctx context.Context, req *dto.UpdateSubscriptionRequest, id string) (*dto.UpdateSubscriptionResponse, error)
+	DeleteSubscription(ctx context.Context, req *dto.DeleteSubscriptionRequest) (*dto.DeleteSubscriptionResponse, error)
 }
 
 type Handler struct {
@@ -80,11 +83,40 @@ func (h *Handler) ListSubscriptions(c *gin.Context) {
 }
 
 func (h *Handler) GetSubscription(c *gin.Context) {
-	// TODO: Implement
+	var req dto.GetSubscriptionRequest
+	if err := c.ShouldBindUri(&req); err != nil {
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Error: &dto.APIError{Code: "invalid_request", Message: err.Error()}})
+		return
+	}
+
+	ctx := c.Request.Context()
+	subscription, err := h.svc.GetSubscription(ctx, &req)
+	if err != nil {
+		h.logger.Warn("get subscription failed", "error", err.Error())
+		c.JSON(http.StatusInternalServerError, dto.APIResponse{Error: &dto.APIError{Code: "get_subscription_failed", Message: err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.APIResponse{Data: subscription})
 }
 
 func (h *Handler) UpdateSubscription(c *gin.Context) {
-	// TODO: Implement
+	var req dto.UpdateSubscriptionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Error: &dto.APIError{Code: "invalid_request", Message: err.Error()}})
+		return
+	}
+
+	id := c.Param("id")
+	ctx := c.Request.Context()
+	updatedSubscription, err := h.svc.UpdateSubscription(ctx, &req, id)
+	if err != nil {
+		h.logger.Warn("update subscription failed", "error", err.Error())
+		c.JSON(http.StatusInternalServerError, dto.APIResponse{Error: &dto.APIError{Code: "update_subscription_failed", Message: err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.APIResponse{Data: updatedSubscription})
 }
 
 func (h *Handler) DeleteSubscription(c *gin.Context) {
