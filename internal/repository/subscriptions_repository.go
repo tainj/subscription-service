@@ -8,17 +8,16 @@ import (
 
 	"github.com/tainj/subscription-service/internal/db"
 	"github.com/tainj/subscription-service/internal/domain"
-	"github.com/tainj/subscription-service/internal/service"
 )
 
 type SubscriptionsRepository struct {
-	db *db.DB
+	db     *db.DB
 	logger *slog.Logger
 }
 
 func NewSubscriptionsRepository(db *db.DB, logger *slog.Logger) *SubscriptionsRepository {
 	return &SubscriptionsRepository{
-		db: db,
+		db:     db,
 		logger: logger.With(slog.String("layer", "repository")),
 	}
 }
@@ -34,7 +33,7 @@ func (r *SubscriptionsRepository) CreateSubscription(ctx context.Context, subscr
 	return subscriptionID, nil
 }
 
-func (r *SubscriptionsRepository) ListSubscriptions(ctx context.Context, filter *service.ListSubscriptionsFilter) ([]*domain.Subscription, int, error) {
+func (r *SubscriptionsRepository) ListSubscriptions(ctx context.Context, filter *domain.ListSubscriptionsFilter) ([]*domain.Subscription, int, error) {
 	var args []interface{}
 	argIndex := 1
 
@@ -98,4 +97,33 @@ func (r *SubscriptionsRepository) ListSubscriptions(ctx context.Context, filter 
 	}
 
 	return subscriptions, total, nil
+}
+
+func (r *SubscriptionsRepository) GetSubscriptionsSummary(ctx context.Context, filter *domain.SubscriptionsSummaryFilter) (*domain.SubscriptionsSummary, error) {
+	var args []interface{}
+	argIndex := 1
+
+	query := `SELECT COALESCE(SUM(price), 0) FROM subscriptions WHERE start_date <= $1 AND (end_date IS NULL OR end_date >= $2)`
+	args = append(args, filter.To, filter.From)
+	argIndex = 3
+
+	if filter.UserID != "" {
+		query += ` AND user_id = $` + fmt.Sprint(argIndex)
+		args = append(args, filter.UserID)
+		argIndex++
+	}
+
+	if filter.ServiceName != "" {
+		query += ` AND service_name ILIKE $` + fmt.Sprint(argIndex)
+		args = append(args, "%"+filter.ServiceName+"%")
+	}
+
+	var total int
+	err := r.db.Db.QueryRowContext(ctx, query, args...).Scan(&total)
+	if err != nil {
+		r.logger.Error("failed to calculate subscriptions summary", "error", err)
+		return nil, err
+	}
+
+	return &domain.SubscriptionsSummary{Total: total}, nil
 }

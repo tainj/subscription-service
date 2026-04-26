@@ -12,6 +12,7 @@ import (
 type SubscriptionService interface {
 	CreateSubscription(ctx context.Context, req *dto.CreateSubscriptionRequest) (*dto.CreateSubscriptionResponse, error)
 	ListSubscriptions(ctx context.Context, req *dto.ListSubscriptionsRequest) (*dto.ListSubscriptionsResponse, error)
+	GetSubscriptionsSummary(ctx context.Context, req *dto.GetSubscriptionSummaryRequest) (*dto.GetSubscriptionSummaryResponse, error)
 }
 
 type Handler struct {
@@ -91,5 +92,19 @@ func (h *Handler) DeleteSubscription(c *gin.Context) {
 }
 
 func (h *Handler) GetSubscriptionsSummary(c *gin.Context) {
-	// TODO: Implement
+	var req dto.GetSubscriptionSummaryRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Error: &dto.APIError{Code: "invalid_request", Message: err.Error()}})
+		return
+	}
+
+	ctx := c.Request.Context()
+	summary, err := h.svc.GetSubscriptionsSummary(ctx, &req)
+	if err != nil {
+		h.logger.Warn("get subscriptions summary failed", "error", err.Error())
+		c.JSON(http.StatusInternalServerError, dto.APIResponse{Error: &dto.APIError{Code: "get_subscriptions_summary_failed", Message: err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.APIResponse{Data: summary})
 }

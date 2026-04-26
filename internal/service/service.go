@@ -11,16 +11,8 @@ import (
 
 type SubscriptionRepository interface {
 	CreateSubscription(ctx context.Context, subscription *domain.Subscription) (string, error)
-	ListSubscriptions(ctx context.Context, filter *ListSubscriptionsFilter) ([]*domain.Subscription, int, error)
-}
-
-type ListSubscriptionsFilter struct {
-	UserID      string
-	ServiceName string
-	StartFrom   string
-	StartTo     string
-	Limit       int
-	Offset      int
+	ListSubscriptions(ctx context.Context, filter *domain.ListSubscriptionsFilter) ([]*domain.Subscription, int, error)
+	GetSubscriptionsSummary(ctx context.Context, filter *domain.SubscriptionsSummaryFilter) (*domain.SubscriptionsSummary, error)
 }
 
 type Service struct {
@@ -89,7 +81,7 @@ func (s *Service) ListSubscriptions(ctx context.Context, req *dto.ListSubscripti
 
 	s.logger.Info("listing subscriptions", "user_id", req.UserID, "service_name", req.ServiceName, "limit", req.Limit, "offset", req.Offset)
 
-	filter := &ListSubscriptionsFilter{
+	filter := &domain.ListSubscriptionsFilter{
 		UserID:      req.UserID,
 		ServiceName: req.ServiceName,
 		StartFrom:   req.StartFrom,
@@ -121,5 +113,33 @@ func (s *Service) ListSubscriptions(ctx context.Context, req *dto.ListSubscripti
 		Total:  total,
 		Limit:  req.Limit,
 		Offset: req.Offset,
+	}, nil
+}
+
+func (s *Service) GetSubscriptionsSummary(ctx context.Context, req *dto.GetSubscriptionSummaryRequest) (*dto.GetSubscriptionSummaryResponse, error) {
+	if req == nil {
+		return nil, errors.New("empty request")
+	}
+
+	s.logger.Info("getting subscriptions summary", "user_id", req.UserID, "service_name", req.ServiceName, "from", req.From, "to", req.To)
+
+	filter := &domain.SubscriptionsSummaryFilter{
+		UserID:      req.UserID,
+		ServiceName: req.ServiceName,
+		From:        req.From,
+		To:          req.To,
+	}
+
+	summary, err := s.repo.GetSubscriptionsSummary(ctx, filter)
+	if err != nil {
+		s.logger.Error("failed to get subscriptions summary", "error", err)
+		return nil, errors.New("failed to get subscriptions summary")
+	}
+
+	return &dto.GetSubscriptionSummaryResponse{
+		Total:    summary.Total,
+		Currency: "RUB",
+		From:     req.From,
+		To:       req.To,
 	}, nil
 }
