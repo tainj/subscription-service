@@ -2,10 +2,12 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tainj/subscription-service/internal/domain"
 	"github.com/tainj/subscription-service/internal/http/dto"
 )
 
@@ -19,14 +21,14 @@ type SubscriptionService interface {
 }
 
 type Handler struct {
-	svc SubscriptionService
+	svc    SubscriptionService
 	logger *slog.Logger
 }
 
 func New(svc SubscriptionService, logger *slog.Logger) *Handler {
 	return &Handler{
-		svc: svc,
-		logger:  logger.With(slog.String("layer", "transport")),
+		svc:    svc,
+		logger: logger.With(slog.String("layer", "transport")),
 	}
 }
 
@@ -92,6 +94,10 @@ func (h *Handler) GetSubscription(c *gin.Context) {
 	ctx := c.Request.Context()
 	subscription, err := h.svc.GetSubscription(ctx, &req)
 	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			c.JSON(http.StatusNotFound, dto.APIResponse{Error: &dto.APIError{Code: "subscription_not_found", Message: err.Error()}})
+			return
+		}
 		h.logger.Warn("get subscription failed", "error", err.Error())
 		c.JSON(http.StatusInternalServerError, dto.APIResponse{Error: &dto.APIError{Code: "get_subscription_failed", Message: err.Error()}})
 		return
@@ -111,6 +117,10 @@ func (h *Handler) UpdateSubscription(c *gin.Context) {
 	ctx := c.Request.Context()
 	updatedSubscription, err := h.svc.UpdateSubscription(ctx, &req, id)
 	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			c.JSON(http.StatusNotFound, dto.APIResponse{Error: &dto.APIError{Code: "subscription_not_found", Message: err.Error()}})
+			return
+		}
 		h.logger.Warn("update subscription failed", "error", err.Error())
 		c.JSON(http.StatusInternalServerError, dto.APIResponse{Error: &dto.APIError{Code: "update_subscription_failed", Message: err.Error()}})
 		return
@@ -120,7 +130,25 @@ func (h *Handler) UpdateSubscription(c *gin.Context) {
 }
 
 func (h *Handler) DeleteSubscription(c *gin.Context) {
-	// TODO: Implement
+	var req dto.DeleteSubscriptionRequest
+	if err := c.ShouldBindUri(&req); err != nil {
+		c.JSON(http.StatusBadRequest, dto.APIResponse{Error: &dto.APIError{Code: "invalid_request", Message: err.Error()}})
+		return
+	}
+
+	ctx := c.Request.Context()
+	resp, err := h.svc.DeleteSubscription(ctx, &req)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			c.JSON(http.StatusNotFound, dto.APIResponse{Error: &dto.APIError{Code: "subscription_not_found", Message: err.Error()}})
+			return
+		}
+		h.logger.Warn("delete subscription failed", "error", err.Error())
+		c.JSON(http.StatusInternalServerError, dto.APIResponse{Error: &dto.APIError{Code: "delete_subscription_failed", Message: err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.APIResponse{Data: resp})
 }
 
 func (h *Handler) GetSubscriptionsSummary(c *gin.Context) {
