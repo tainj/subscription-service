@@ -5,9 +5,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -54,11 +60,37 @@ func main() {
 	router := gin.Default()
 	h.RegisterRoutes(router)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	router.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+
+	httpServer := &http.Server{
+		Addr:    fmt.Sprintf(":%s", cfg.AppPort),
+		Handler: router,
+	}
 
 	// Start server
-	address := fmt.Sprintf(":%s", cfg.AppPort)
-	log.Printf("starting %s on %s", cfg.AppName, address)
-	if err := router.Run(address); err != nil {
-		log.Fatalf("failed to start server: %v", err)
+	log.Printf("starting %s on %s", cfg.AppName, httpServer.Addr)
+	go func() {
+		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("failed to start server: %v", err)
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	<-quit
+
+	log.Printf("shutting down %s", cfg.AppName)
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Printf("failed to shutdown http server gracefully: %v", err)
+	}
+
+	if err := database.Db.Close(); err != nil {
+		log.Printf("failed to close database connection: %v", err)
 	}
 }
