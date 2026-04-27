@@ -47,7 +47,16 @@ func (h *Handler) RegisterRoutes(router *gin.Engine) {
 	}
 }
 
-// Placeholder methods for subscription handlers
+// CreateSubscription godoc
+// @Summary Create a subscription
+// @Description Create a new user subscription
+// @Tags subscriptions
+// @Accept json
+// @Produce json
+// @Param request body dto.CreateSubscriptionRequest true "Create subscription payload" SchemaExample({"service_name":"Spotify Premium","price":599,"user_id":"3fa85f64-5717-4562-b3fc-2c963f66afa6","start_date":"01-2026","end_date":"12-2026"})
+// @Success 201 {object} dto.CreateSubscriptionAPIResponse
+// @Failure 400 {object} dto.APIResponse
+// @Router /subscriptions [post]
 func (h *Handler) CreateSubscription(c *gin.Context) {
 	var req dto.CreateSubscriptionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -66,6 +75,22 @@ func (h *Handler) CreateSubscription(c *gin.Context) {
 	c.JSON(http.StatusCreated, dto.APIResponse{Data: userResp})
 }
 
+// ListSubscriptions godoc
+// @Summary List subscriptions
+// @Description Get subscriptions with optional filters and pagination
+// @Tags subscriptions
+// @Accept json
+// @Produce json
+// @Param user_id query string false "User ID (UUID)" example(3fa85f64-5717-4562-b3fc-2c963f66afa6)
+// @Param service_name query string false "Service name" example(Spotify Premium)
+// @Param start_from query string false "Start date from (MM-YYYY)" example(01-2026)
+// @Param start_to query string false "Start date to (MM-YYYY)" example(12-2026)
+// @Param limit query int false "Limit" example(20)
+// @Param offset query int false "Offset" example(0)
+// @Success 200 {object} dto.ListSubscriptionsAPIResponse
+// @Failure 400 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
+// @Router /subscriptions [get]
 func (h *Handler) ListSubscriptions(c *gin.Context) {
 	var req dto.ListSubscriptionsRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -84,6 +109,18 @@ func (h *Handler) ListSubscriptions(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.APIResponse{Data: subscriptions})
 }
 
+// GetSubscription godoc
+// @Summary Get subscription by ID
+// @Description Retrieve one subscription by UUID
+// @Tags subscriptions
+// @Accept json
+// @Produce json
+// @Param id path string true "Subscription ID" example(7d2f5e6f-6ce0-4f19-9c88-1d57d4d7a6a1)
+// @Success 200 {object} dto.GetSubscriptionAPIResponse
+// @Failure 400 {object} dto.APIResponse
+// @Failure 404 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
+// @Router /subscriptions/{id} [get]
 func (h *Handler) GetSubscription(c *gin.Context) {
 	var req dto.GetSubscriptionRequest
 	if err := c.ShouldBindUri(&req); err != nil {
@@ -106,6 +143,19 @@ func (h *Handler) GetSubscription(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.APIResponse{Data: subscription})
 }
 
+// UpdateSubscription godoc
+// @Summary Update subscription
+// @Description Update subscription fields by UUID
+// @Tags subscriptions
+// @Accept json
+// @Produce json
+// @Param id path string true "Subscription ID" example(7d2f5e6f-6ce0-4f19-9c88-1d57d4d7a6a1)
+// @Param request body dto.UpdateSubscriptionRequest true "Update subscription payload" SchemaExample({"service_name":"Spotify Premium","price":699,"start_date":"02-2026","end_date":"12-2026"})
+// @Success 200 {object} dto.UpdateSubscriptionAPIResponse
+// @Failure 400 {object} dto.APIResponse
+// @Failure 404 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
+// @Router /subscriptions/{id} [put]
 func (h *Handler) UpdateSubscription(c *gin.Context) {
 	var req dto.UpdateSubscriptionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -129,6 +179,18 @@ func (h *Handler) UpdateSubscription(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.APIResponse{Data: updatedSubscription})
 }
 
+// DeleteSubscription godoc
+// @Summary Delete subscription
+// @Description Delete subscription by UUID
+// @Tags subscriptions
+// @Accept json
+// @Produce json
+// @Param id path string true "Subscription ID" example(7d2f5e6f-6ce0-4f19-9c88-1d57d4d7a6a1)
+// @Success 200 {object} dto.DeleteSubscriptionAPIResponse
+// @Failure 400 {object} dto.APIResponse
+// @Failure 404 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
+// @Router /subscriptions/{id} [delete]
 func (h *Handler) DeleteSubscription(c *gin.Context) {
 	var req dto.DeleteSubscriptionRequest
 	if err := c.ShouldBindUri(&req); err != nil {
@@ -151,6 +213,20 @@ func (h *Handler) DeleteSubscription(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.APIResponse{Data: resp})
 }
 
+// GetSubscriptionsSummary godoc
+// @Summary Get subscriptions summary
+// @Description Calculate total subscription cost for period with optional filters
+// @Tags subscriptions
+// @Accept json
+// @Produce json
+// @Param from query string true "Period start (MM-YYYY)" example(01-2026)
+// @Param to query string true "Period end (MM-YYYY)" example(12-2026)
+// @Param user_id query string false "User ID (UUID)" example(3fa85f64-5717-4562-b3fc-2c963f66afa6)
+// @Param service_name query string false "Service name" example(Spotify Premium)
+// @Success 200 {object} dto.GetSubscriptionSummaryAPIResponse
+// @Failure 400 {object} dto.APIResponse
+// @Failure 500 {object} dto.APIResponse
+// @Router /subscriptions/summary [get]
 func (h *Handler) GetSubscriptionsSummary(c *gin.Context) {
 	var req dto.GetSubscriptionSummaryRequest
 	if err := c.ShouldBindQuery(&req); err != nil {

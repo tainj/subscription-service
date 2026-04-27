@@ -1,3 +1,7 @@
+// @title Subscription Service API
+// @version 1.0
+// @description REST API for aggregating online subscriptions.
+// @BasePath /api
 package main
 
 import (
@@ -6,6 +10,9 @@ import (
 	"log/slog"
 
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
+	_ "github.com/tainj/subscription-service/docs"
 	"github.com/tainj/subscription-service/internal/config"
 	"github.com/tainj/subscription-service/internal/db"
 	"github.com/tainj/subscription-service/internal/http/handler"
@@ -46,6 +53,7 @@ func main() {
 	// Create Gin router
 	router := gin.Default()
 	h.RegisterRoutes(router)
+	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	// Start server
 	address := fmt.Sprintf(":%s", cfg.AppPort)
