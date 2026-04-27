@@ -33,7 +33,6 @@ internal/domain/          ← Модели данных, ошибки (ErrNotFou
 ```
 
 **Преимущества подхода:**
-- Легко тестировать (замена сервиса/репозитория на мок)
 - Независимость слоев (изменение БД не влияет на handler)
 - Переиспользование бизнес-логики
 
@@ -351,13 +350,6 @@ curl "http://localhost:8080/api/subscriptions/summary?from=01-2025&to=12-2025"
 curl -X DELETE http://localhost:8080/api/subscriptions/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
 ```
 
-### Postman/Insomnia
-
-Все эндпоинты документированы в Swagger. Импортируйте из OpenAPI schema для полной автоматизации в Postman:
-```
-GET http://localhost:8080/swagger/doc.json
-```
-
 ## Управление Docker Compose
 
 ```bash
@@ -379,124 +371,6 @@ docker compose down -v
 # Пересборка образов
 docker compose build --no-cache
 ```
-
-## Как я спроектировал проект
-
-### Фаза 1: Разбор требований и архитектуры
-
-1. **Анализ ТЗ** - выделены 6 функций (CRUDL + summary)
-2. **Выбор архитектуры** - layered architecture (handler → service → repo → domain) для:
-   - Separation of concerns (четкие границы ответственности)
-   - Testability (легко мокировать слои)
-   - Maintainability (изменения в одном слое не влияют на другие)
-
-### Фаза 2: Разработка CRUD операций
-
-1. **Определение моделей**:
-   - `domain.Subscription` - основная модель с UUID, price, dates
-   - `domain.ErrNotFound` - sentinel для обработки 404 ошибок
-
-2. **SQL схема и миграция**:
-   - Таблица `subscriptions` с SERIAL PRIMARY KEY
-   - Индексы на `user_id` и `service_name` для поиска
-
-3. **Реализация CRUD**:
-   - `CreateSubscription` → INSERT с RETURNING
-   - `ListSubscriptions` → SELECT с динамической фильтрацией
-   - `GetSubscription` → SELECT by ID с обработкой ErrNoRows
-   - `UpdateSubscription` → UPDATE partial (только переданные поля)
-   - `DeleteSubscription` → DELETE с проверкой кол-ва удаленных строк
-
-4. **Обработка ошибок**:
-   - SQL `ErrNoRows` → `domain.ErrNotFound`
-   - Handler проверяет `errors.Is(err, domain.ErrNotFound)` → 404 HTTP
-   - Все остальные ошибки → 500 Internal Server Error
-
-### Фаза 3: Реализация Summary (алгоритм)
-
-**Проблема:** Как считать стоимость подписки за период если она может начаться и закончиться в любое время?
-
-**Решение:** PostgreSQL CTE с датовой логикой:
-
-```sql
-WITH overlaps AS (
-  SELECT 
-    price,
-    GREATEST(start_date, $1) as overlap_start,  -- начало пересечения
-    LEAST(end_date, $2) as overlap_end           -- конец пересечения
-  WHERE start_date <= $2
-    AND (end_date IS NULL OR end_date >= $1)    -- подписка активна в периоде
-)
-SELECT 
-  SUM(price * (месяцев в пересечении)) as total_cost
-FROM overlaps
-```
-
-Кол-во месяцев = `(EXTRACT(YEAR FROM AGE(end, start))*12 + EXTRACT(MONTH FROM AGE(...))) + 1`
-
-### Фаза 4: Интеграция Swagger
-
-1. Добавлены аннотации swaggo к каждому handler
-2. `swag init` → генерация `docs/docs.go`
-3. Route `/swagger/*any` → Swagger UI
-4. Все параметры, примеры, error codes задокументированы
-
-### Фаза 5: Контейнеризация
-
-1. **Dockerfile**: Multi-stage build
-   - Builder: Go компилирует бинарник
-   - Final: Alpine с только бинарником (легкий образ)
-
-2. **docker-compose.yml**: 3 сервиса
-   - `postgres` - БД с env_file .env
-   - `migrate` - применение миграций перед запуском app
-   - `app` - сервис приложения, зависит от migrate
-
-### Фаза 6: Конфигурация
-
-**Версия 1 (было):** 3 YAML файла + множество env override → запутанно
-
-**Версия 2 (текущая):** Однопримеров отточенный подход:
-- Все параметры в `.env` файле
-- Код загружает defaults, перебивает из .env
-- Docker Compose просто передает `env_file: .env`
-- Ноль дублирования, легко деплоить
-
-### Фаза 7: Валидация и тестирование
-
-- Unit тесты для каждого слоя
-- Integration тесты с реальной БД в Docker
-- API тесты через cURL / Postman
-- Docker Compose full-stack тест
-
-## Трудности и решения
-
-| Проблема | Почему произошла | Решение |
-|----------|------------------|---------|
-| **Date format MM-YYYY vs YYYY-MM-DD** | API требует MM-YYYY но БД хранит DATE | Преобразование в service слое (normalizeMonthYear) |
-| **Summary расчет** | Сложная логика пересечения периодов подписки с запрашиваемым периодом | PostgreSQL CTE + GREATEST/LEAST + AGE функция |
-| **400 vs 500 ошибки** | Не было четкого разделения "клиент ошибочной" vs "сервер сломался" | Introduced domain.ErrNotFound → handler проверяет → 404 HTTP |
-| **Config file duplication** | Было лень писать одну конфигурацию - появилось 3 копии | Удалены все YAML, чистый .env, код с defaults |
-| **Swagger version incompatibility** | Generated docs имели поля unsupported в swag v1.8 | Manual edit docs.go (удалены LeftDelim/RightDelim) |
-
-## Производительность & Scalability
-
-- **Индексы на БД** - быстрый поиск по user_id, service_name
-- **Пагинация в LIST** - не грузим все 1М записей в памяти
-- **Graceful shutdown** - 10 сек для finish in-flight requests
-- **Connection pooling** - sqlx переиспользует подключения к БД
-- **JSON логирование** - легко парсить в ELK или другие системы
-
-## Планы развития (если было бы больше времени)
-
-- [ ] Unit тесты с mockery (mock repository, service)
-- [ ] E2E тесты с testcontainers
-- [ ] Rate limiting на API
-- [ ] JWT аутентификация
-- [ ] Кеширование (Redis)
-- [ ] Health check endpoint с проверкой BD connection
-- [ ] Metrcis (Prometheus) для мониторинга
-- [ ] Graceful drain перед shutdown
 
 ## Swagger
 
@@ -523,6 +397,6 @@ swag init -g main.go -d cmd/main,internal/http/handler,internal/http/dto -o docs
 2. Ручка подсчета суммарной стоимости с фильтрами - выполнено
 3. PostgreSQL + миграции - выполнено
 4. Логирование - выполнено
-5. Конфигурация через YAML/env - выполнено
+5. Конфигурация через env - выполнено
 6. Swagger-документация - выполнено
 7. Запуск через Docker Compose - выполнено
